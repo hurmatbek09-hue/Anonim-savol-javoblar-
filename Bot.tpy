@@ -1,0 +1,133 @@
+import asyncio
+from aiogram import Bot, Dispatcher, F
+from aiogram.types import Message
+from aiogram.filters import Command
+
+BOT_TOKEN = "YOUR_TOKEN_HERE"  # 👉 Bu yerga token qo‘ying
+ADMIN_ID = 1162590059          # 👉 Bu yerga admin ID qo‘ying
+
+bot = Bot(BOT_TOKEN)
+dp = Dispatcher()
+
+# user → anonim ID saqlash
+user_links = {}   # { savol_oluvchi_id : savol_beruvchi_id }
+
+
+# 👉 /start
+@dp.message(Command("start"))
+async def start_cmd(msg: Message):
+    text = (
+        "👋 Assalomu alaykum!\n"
+        "Bu *Anonim Savol-Javob Bot*.\n\n"
+        "🔗 Shaxsiy havolangiz:\n"
+        f"https://t.me/{(await bot.get_me()).username}?start={msg.from_user.id}\n\n"
+        "Odamlar shu link orqali sizga anonim savol yuborishi mumkin."
+    )
+    await msg.answer(text)
+
+
+# 👉 Agar kimdir link orqali kirsa
+@dp.message(Command("start", prefix="/"))
+async def get_receiver(msg: Message):
+    args = msg.text.split()
+    if len(args) == 2:
+        receiver_id = args[1]
+        sender_id = msg.from_user.id
+
+        user_links[sender_id] = receiver_id
+        await msg.answer("✍️ Savolingizni yozing yoki ovozli xabar yuboring.\nBu anonim bo‘ladi!")
+    else:
+        await start_cmd(msg)
+
+
+# 👉 Matnli savollar
+@dp.message(F.text)
+async def send_question(msg: Message):
+    sender = msg.from_user.id
+
+    if sender not in user_links:
+        return
+
+    receiver = int(user_links[sender])
+
+    await bot.send_message(
+        receiver,
+        f"📨 Sizga anonim savol keldi:\n\n❓ *{msg.text}*",
+        parse_mode="Markdown"
+    )
+
+    await msg.answer("✅ Savolingiz anonim tarzda yuborildi!")
+
+
+# 👉 Ovozli xabar
+@dp.message(F.voice)
+async def send_voice(msg: Message):
+    sender = msg.from_user.id
+
+    if sender not in user_links:
+        return
+
+    receiver = int(user_links[sender])
+
+    await bot.send_voice(
+        receiver,
+        msg.voice.file_id,
+        caption="🎤 Sizga anonim ovozli savol keldi!"
+    )
+
+    await msg.answer("🎤 Ovozli xabar anonim yuborildi!")
+
+
+# 👉 Admin panel
+@dp.message(Command("admin"))
+async def admin_panel(msg: Message):
+    if msg.from_user.id != ADMIN_ID:
+        return await msg.answer("⛔ Siz admin emassiz!")
+
+    text = (
+        "🔐 *Admin Panel*\n"
+        "/users — Foydalanuvchilar soni\n"
+        "/broadcast — Xabar yuborish"
+    )
+    await msg.answer(text, parse_mode="Markdown")
+
+
+# 👉 Foydalanuvchilar ro‘yxati
+@dp.message(Command("users"))
+async def users_list(msg: Message):
+    if msg.from_user.id != ADMIN_ID:
+        return
+
+    count = len(user_links)
+    await msg.answer(f"👥 Foydalanuvchilar soni: *{count}*", parse_mode="Markdown")
+
+
+# 👉 Broadcast
+@dp.message(Command("broadcast"))
+async def broadcast(msg: Message):
+    if msg.from_user.id != ADMIN_ID:
+        return
+
+    await msg.answer("📢 Yuboriladigan xabarni yuboring...")
+
+    @dp.message(F.text)
+    async def broadcast_send(message: Message):
+        if msg.from_user.id != ADMIN_ID:
+            return
+        
+        for uid in user_links.keys():
+            try:
+                await bot.send_message(uid, f"📢 *Admin xabari:*\n{message.text}", parse_mode="Markdown")
+            except:
+                pass
+
+        await message.answer("✅ Admin xabari yuborildi!")
+        dp.message.handlers.unregister(broadcast_send)
+
+
+async def main():
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
